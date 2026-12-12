@@ -340,6 +340,10 @@ public class ArbTranslator {
 				resourceIdsToTranslate.add(resourceId);
 				protectedTexts.add(protection);
 				translationContexts.add(translationContext(sourceResource));
+
+				// Reserve the position, so that the target file keeps the order of the source file.
+				// The placeholder is replaced when the translation is available.
+				targetBundle.addResource(new ArbResource(resourceId, sourceValue));
 			} else if (existingTargetBundle != null && existingTargetBundle.hasResource(resourceId)) {
 				// Reuse existing translation
 				ArbResource existingResource = existingTargetBundle.getResource(resourceId);
