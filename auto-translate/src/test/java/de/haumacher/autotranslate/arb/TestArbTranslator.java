@@ -483,4 +483,53 @@ public class TestArbTranslator {
 		assertEquals(1, stub.getContexts("Welcome to our app").size());
 		assertNull(stub.getContexts("Welcome to our app").get(0));
 	}
+
+	@Test
+	public void testTargetKeepsSourceOrder(@TempDir File tempDir) throws Exception {
+		// "second" is new, "third" has changed, the others are up to date.
+		File sourceFile = new File(tempDir, "app_en.arb");
+		String sourceContent = """
+			{
+			  "@@locale": "en",
+			  "first": "One",
+			  "@first": {
+			    "x-translated": "%s"
+			  },
+			  "second": "Two",
+			  "third": "Three",
+			  "@third": {
+			    "x-translated": "outdated-checksum-value"
+			  },
+			  "fourth": "Four",
+			  "@fourth": {
+			    "x-translated": "%s"
+			  }
+			}
+			""".formatted(ArbTranslator.computeChecksum("One"), ArbTranslator.computeChecksum("Four"));
+		Files.writeString(sourceFile.toPath(), sourceContent);
+
+		File targetFile = new File(tempDir, "app_de.arb");
+		Files.writeString(targetFile.toPath(), """
+			{
+			  "@@locale": "de",
+			  "first": "Eins",
+			  "third": "Drei (old)",
+			  "fourth": "Vier"
+			}
+			""");
+
+		new ArbTranslator(new StubTranslator()).translate(sourceFile, List.of("de"));
+
+		ArbBundle target = new ArbParser().parse(targetFile);
+		assertEquals(List.of("first", "second", "third", "fourth"),
+			new ArrayList<>(target.getResources().keySet()));
+		assertEquals("Eins", target.getResource("first").getValue());
+		assertEquals("Two [de]", target.getResource("second").getValue());
+		assertEquals("Three [de]", target.getResource("third").getValue());
+
+		// A second run has nothing left to reorder.
+		String afterFirstRun = Files.readString(targetFile.toPath());
+		new ArbTranslator(new StubTranslator()).translate(sourceFile, List.of("de"));
+		assertEquals(afterFirstRun, Files.readString(targetFile.toPath()));
+	}
 }
