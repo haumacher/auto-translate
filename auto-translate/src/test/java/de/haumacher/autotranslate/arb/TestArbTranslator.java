@@ -532,4 +532,49 @@ public class TestArbTranslator {
 		new ArbTranslator(new StubTranslator()).translate(sourceFile, List.of("de"));
 		assertEquals(afterFirstRun, Files.readString(targetFile.toPath()));
 	}
+
+	@Test
+	public void testMissingTranslationsAreAdded(@TempDir File tempDir) throws Exception {
+		// The source texts are unchanged since their last translation.
+		File sourceFile = new File(tempDir, "app_en.arb");
+		String sourceContent = """
+			{
+			  "@@locale": "en",
+			  "first": "One",
+			  "@first": {
+			    "x-translated": "%s"
+			  },
+			  "second": "Two",
+			  "@second": {
+			    "x-translated": "%s"
+			  }
+			}
+			""".formatted(ArbTranslator.computeChecksum("One"), ArbTranslator.computeChecksum("Two"));
+		Files.writeString(sourceFile.toPath(), sourceContent);
+
+		// German lacks one text, French is a new language without a file.
+		File targetFileDe = new File(tempDir, "app_de.arb");
+		Files.writeString(targetFileDe.toPath(), """
+			{
+			  "@@locale": "de",
+			  "second": "Zwei"
+			}
+			""");
+
+		StubTranslator stub = new StubTranslator();
+		new ArbTranslator(stub).translate(sourceFile, List.of("de", "fr"));
+
+		ArbBundle targetDe = new ArbParser().parse(targetFileDe);
+		assertEquals(List.of("first", "second"), new ArrayList<>(targetDe.getResources().keySet()));
+		assertEquals("One [de]", targetDe.getResource("first").getValue());
+		assertEquals("Zwei", targetDe.getResource("second").getValue(), "Existing translation must be kept");
+
+		ArbBundle targetFr = new ArbParser().parse(new File(tempDir, "app_fr.arb"));
+		assertEquals("One [fr]", targetFr.getResource("first").getValue());
+		assertEquals("Two [fr]", targetFr.getResource("second").getValue());
+
+		assertEquals(3, stub.getRequests().size(), "Only the missing texts must be translated");
+		assertEquals(sourceContent.strip(), Files.readString(sourceFile.toPath()).strip(),
+			"Source file must not change");
+	}
 }

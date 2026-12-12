@@ -301,8 +301,10 @@ public class ArbTranslator {
 			ArbResource sourceResource = entry.getValue();
 			String sourceValue = sourceResource.getValue();
 
-			// Determine if this resource needs translation
-			boolean needsTranslation = false;
+			// A resource that is missing in the target always needs translation, even if its text is
+			// unchanged: The checksum is shared by all languages, but the target language may be new.
+			boolean needsTranslation =
+				existingTargetBundle == null || !existingTargetBundle.hasResource(resourceId);
 
 			// Check for x-translated checksum
 			String currentChecksum = computeChecksum(sourceValue);
@@ -324,11 +326,6 @@ public class ArbTranslator {
 				// No checksum stored - need to establish baseline
 				// Track checksum even if resource exists in target files
 				_translatedResourceChecksums.put(resourceId, currentChecksum);
-
-				if (existingTargetBundle == null || !existingTargetBundle.hasResource(resourceId)) {
-					// Resource doesn't exist in target - translate it
-					needsTranslation = true;
-				}
 			}
 
 			if (needsTranslation) {
@@ -344,7 +341,7 @@ public class ArbTranslator {
 				// Reserve the position, so that the target file keeps the order of the source file.
 				// The placeholder is replaced when the translation is available.
 				targetBundle.addResource(new ArbResource(resourceId, sourceValue));
-			} else if (existingTargetBundle != null && existingTargetBundle.hasResource(resourceId)) {
+			} else {
 				// Reuse existing translation
 				ArbResource existingResource = existingTargetBundle.getResource(resourceId);
 				targetBundle.addResource(new ArbResource(resourceId, existingResource.getValue()));
